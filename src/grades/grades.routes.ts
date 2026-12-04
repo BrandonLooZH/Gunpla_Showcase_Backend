@@ -1,11 +1,6 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { requireAdmin } from "../shared/auth.js";
-import {
-  GradeDelete,
-  GradeIdParams,
-  GradeRegister,
-  GradeUpdateById,
-} from "./grades.models.js";
+import { GradeIdParams, GradeRegister, GradeUpdate } from "./grades.models.js";
 import {
   registerGrade,
   getAllGrades,
@@ -57,15 +52,18 @@ const gradesRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 
-  // PATCH /grades/update
+  // PATCH /grades/:grade_id
   app.patch(
-    "/update",
-    { onRequest: [requireAdmin], schema: { body: GradeUpdateById } },
+    "/:grade_id",
+    {
+      onRequest: [requireAdmin],
+      schema: { params: GradeIdParams, body: GradeUpdate },
+    },
     async (req, reply) => {
       try {
         const grade = await updateGradeById(
           app.pg.pool,
-          req.body.grade_id,
+          req.params.grade_id,
           req.body,
         );
         if (!grade) return reply.code(404).send({ error: "Grade not found" });

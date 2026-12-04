@@ -6,6 +6,7 @@ import {
   hasZodFastifySchemaValidationErrors
 } from 'fastify-type-provider-zod';
 import credentialsRoutes from './credentials/credentials.routes.js';
+import gradesRoutes from './grades/grades.routes.js';
 import postgres from '@fastify/postgres';
 import fastifyJwt from '@fastify/jwt';
 
@@ -37,7 +38,9 @@ app.get('/health', async () => {
   const { rows } = await app.pg.query('SELECT 1 AS ok');
   return { status: 'ok', db: rows[0].ok === 1 };
 });
+
 await app.register(credentialsRoutes, { prefix: '/credentials' });
+await app.register(gradesRoutes, { prefix: '/grades' });
 
 try {
   await app.listen({ port: Number(process.env.PORT) || 3000, host: '0.0.0.0' });
