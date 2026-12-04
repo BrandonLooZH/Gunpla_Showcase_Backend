@@ -81,9 +81,20 @@ const gradesRoutes: FastifyPluginAsyncZod = async (app) => {
     "/:grade_id",
     { onRequest: [requireAdmin], schema: { params: GradeIdParams } },
     async (req, reply) => {
-      const deleted = await deleteGrade(app.pg.pool, req.params.grade_id);
-      if (!deleted) return reply.code(404).send({ error: "Grade not found" });
-      return reply.code(204).send();
+      try {
+        const deleted = await deleteGrade(app.pg.pool, req.params.grade_id);
+        if (!deleted) return reply.code(404).send({ error: "Grade not found" });
+        return reply.code(204).send();
+      } catch (err) {
+        if ((err as { code?: string }).code === "23503") {
+          return reply
+            .code(409)
+            .send({
+              error: "Grade is still used by gunpla, so it can't be deleted",
+            });
+        }
+        throw err;
+      }
     },
   );
 };

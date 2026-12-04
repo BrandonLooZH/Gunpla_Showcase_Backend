@@ -12,7 +12,6 @@ import {
   updateSeriesById,
   deleteSeries,
 } from "./series.services.js";
-import { GradeUpdate } from "../grades/grades.models.js";
 
 function duplicateMessage(err: unknown): string | null {
   const e = err as { code?: string; constraint?: string };
@@ -86,9 +85,21 @@ const seriesRoutes: FastifyPluginAsyncZod = async (app) => {
     "/:series_id",
     { onRequest: [requireAdmin], schema: { params: SeriesIdParams } },
     async (req, reply) => {
-      const deleted = await deleteSeries(app.pg.pool, req.params.series_id);
-      if (!deleted) return reply.code(404).send({ error: "Series not found" });
-      return reply.code(204).send();
+      try {
+        const deleted = await deleteSeries(app.pg.pool, req.params.series_id);
+        if (!deleted)
+          return reply.code(404).send({ error: "Series not found" });
+        return reply.code(204).send();
+      } catch (err) {
+        if ((err as { code?: string }).code === "23503") {
+          return reply
+            .code(409)
+            .send({
+              error: "Series is still used by gunpla, so it can't be deleted",
+            });
+        }
+        throw err;
+      }
     },
   );
 };

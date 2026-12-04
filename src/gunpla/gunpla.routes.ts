@@ -21,9 +21,9 @@ function dbError(err: unknown): { status: number; error: string } | null {
     return { status: 409, error: "Gunpla name already taken" };
   }
   if (e.code === "23503") {
-    if (e.constraint === "gunpla_grade_fkey")
+    if (e.constraint === "gunpla_grade_id_fkey")
       return { status: 400, error: "Grade does not exist" };
-    if (e.constraint === "gunpla_series_fkey")
+    if (e.constraint === "gunpla_series_id_fkey")
       return { status: 400, error: "Series does not exist" };
     return { status: 400, error: "Referenced record does not exist" };
   }
