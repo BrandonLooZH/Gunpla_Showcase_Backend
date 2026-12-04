@@ -7,6 +7,8 @@ import {
 } from 'fastify-type-provider-zod';
 import credentialsRoutes from './credentials/credentials.routes.js';
 import gradesRoutes from './grades/grades.routes.js';
+import seriesRoutes from './series/series.routes.js';
+
 import postgres from '@fastify/postgres';
 import fastifyJwt from '@fastify/jwt';
 
@@ -41,6 +43,7 @@ app.get('/health', async () => {
 
 await app.register(credentialsRoutes, { prefix: '/credentials' });
 await app.register(gradesRoutes, { prefix: '/grades' });
+await app.register(seriesRoutes, { prefix: '/series' });
 
 try {
   await app.listen({ port: Number(process.env.PORT) || 3000, host: '0.0.0.0' });
