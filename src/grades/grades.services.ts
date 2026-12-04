@@ -45,9 +45,7 @@ export async function updateGradeById(
     fields.push(`grade_image = $${values.length}`);
   }
 
-  if (fields.length === 0) {
-    throw null; // No fields to update, throw an error or handle it as needed
-  }
+  if (fields.length === 0) return null;
 
   values.push(grade_id);
   const { rows } = await db.query(
