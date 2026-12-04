@@ -1,37 +1,59 @@
+import type { Readable } from "node:stream";
 import type { Pool } from "pg";
 import type { SeriesRegisterType, SeriesUpdateType } from "./series.models.js";
+import { uploadImage, deleteImages,uploadMany } from "../shared/cloudinary.js";
 
-export async function registerSeries(db: Pool, data: SeriesRegisterType) {
-  const { rows } = await db.query(
-    `INSERT INTO "series" (series_name, series_short_form, series_images)
-     VALUES ($1, $2, $3)
-     RETURNING series_id, series_name, series_short_form, series_image`,
-    [data.series_name, data.series_short_form, data.series_images],
-  );
+const SERIES_FOLDER = "series";
+const SERIES_COLUMNS =
+  "series_id, series_name, series_short_form, series_images";
 
-  return rows[0];
+export async function registerSeries(
+  db: Pool,
+  data: SeriesRegisterType,
+  files: Readable[] = [],
+) {
+  const urls = await uploadMany(files, SERIES_FOLDER); // 1. Cloudinary first
+
+  try {
+    const { rows } = await db.query(
+      `INSERT INTO "series" (series_name, series_short_form, series_images)
+       VALUES ($1, $2, $3)
+       RETURNING ${SERIES_COLUMNS}`,
+      [data.series_name, data.series_short_form, urls], // 2. then the database
+    );
+    return rows[0];
+  } catch (err) {
+    await deleteImages(urls).catch(console.error); // no orphan images
+    throw err;
+  }
 }
 
 export async function getAllSeries(db: Pool) {
-  const { rows } = await db.query(
-    `SELECT series_id, series_name, series_short_form, series_images FROM "series"`,
-  );
+  const { rows } = await db.query(`SELECT ${SERIES_COLUMNS} FROM "series"`);
   return rows;
 }
 
 export async function getSeriesById(db: Pool, series_id: number) {
   const { rows } = await db.query(
-    `SELECT series_id, series_name, series_short_form, series_images FROM "series" WHERE series_id = $1`,
+    `SELECT ${SERIES_COLUMNS} FROM "series" WHERE series_id = $1`,
     [series_id],
   );
   return rows[0] ?? null;
 }
 
+// Updates name/short form and/or appends newly uploaded images
 export async function updateSeriesById(
   db: Pool,
   series_id: number,
   data: SeriesUpdateType,
+  files: Readable[] = [],
 ) {
+  // don't upload anything for a series that doesn't exist
+  const existing = await getSeriesById(db, series_id);
+  if (!existing) return null;
+
+  const urls = await uploadMany(files, SERIES_FOLDER); // 1. Cloudinary first
+
   const fields: string[] = [];
   const values: unknown[] = [];
 
@@ -39,31 +61,67 @@ export async function updateSeriesById(
     values.push(data.series_name);
     fields.push(`series_name = $${values.length}`);
   }
-
   if (data.series_short_form !== undefined) {
     values.push(data.series_short_form);
     fields.push(`series_short_form = $${values.length}`);
   }
-
-  if (data.series_images !== undefined) {
-    values.push(data.series_images);
-    fields.push(`series_images = $${values.length}`);
+  if (urls.length > 0) {
+    values.push(urls);
+    fields.push(
+      `series_images = array_cat(series_images, $${values.length}::text[])`,
+    );
   }
 
-  if (fields.length === 0) return null;
+  if (fields.length === 0) return existing; // nothing to change
 
   values.push(series_id);
+  try {
+    const { rows } = await db.query(
+      `UPDATE "series" SET ${fields.join(", ")}
+       WHERE series_id = $${values.length}
+       RETURNING ${SERIES_COLUMNS}`,
+      values,
+    );
+    if (!rows[0]) {
+      await deleteImages(urls).catch(console.error);
+      return null;
+    }
+    return rows[0];
+  } catch (err) {
+    await deleteImages(urls).catch(console.error);
+    throw err;
+  }
+}
+
+export async function removeSeriesImage(
+  db: Pool,
+  series_id: number,
+  url: string,
+) {
   const { rows } = await db.query(
-    `UPDATE "series" SET ${fields.join(", ")} WHERE series_id = $${values.length} RETURNING series_id, series_name, series_short_form, series_images`,
-    values,
+    `UPDATE "series"
+     SET series_images = array_remove(series_images, $1)
+     WHERE series_id = $2 AND $1 = ANY(series_images)
+     RETURNING ${SERIES_COLUMNS}`,
+    [url, series_id],
   );
-  return rows[0] ?? null;
+  if (!rows[0]) return null; // series not found OR url not in this series
+
+  await deleteImages([url]).catch(console.error);
+  return rows[0];
 }
 
 export async function deleteSeries(db: Pool, series_id: number) {
+  // DB first on purpose: if gunpla still uses this series, the FK blocks the
+  // delete and we haven't touched Cloudinary yet
   const { rows } = await db.query(
-    `DELETE FROM "series" WHERE series_id = $1 RETURNING series_id, series_name, series_short_form, series_images`,
+    `DELETE FROM "series" WHERE series_id = $1 RETURNING ${SERIES_COLUMNS}`,
     [series_id],
   );
-  return rows[0] ?? null;
+  const deleted = rows[0] ?? null;
+
+  if (deleted?.series_images?.length) {
+    await deleteImages(deleted.series_images).catch(console.error);
+  }
+  return deleted;
 }

@@ -1,16 +1,12 @@
 import { z } from "zod";
 
 export const GunplaCreate = z.object({
-  gunpla_series_id: z.number().int().positive(),
-  gunpla_name: z.string().min(1).max(100),
-  gunpla_grade: z.number().int().positive(),
-  gunpla_images: z.array(z.string().url()).optional(),
+  gunpla_series_id: z.coerce.number().int().positive(),
+  gunpla_name: z.string().trim().min(1),
+  gunpla_grade: z.coerce.number().int().positive(),
 });
 
-export const GunplaUpdate = GunplaCreate.partial().refine(
-  (data) => Object.keys(data).length > 0,
-  { message: "Provide at least one field to update" },
-);
+export const GunplaUpdate = GunplaCreate.partial();
 
 export const GunplaIdParams = z.object({
   gunpla_id: z.coerce.number().int().positive(),
