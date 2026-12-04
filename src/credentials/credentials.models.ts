@@ -21,17 +21,13 @@ export const UserLogin = z.object({
   password: z.string(),
 });
 
-const UserUpdateFields = UserRegister.partial();
+export const UserUpdate = UserRegister.partial().refine(
+  (data) => Object.keys(data).length > 0,
+  { message: "Provide at least one field to update" },
+);
 
-// for the admin route
-export const UserUpdateById = UserUpdateFields.extend({
-  user_id: z.number().int().positive().optional(),
-}).refine((data) => Object.keys(data).some((key) => key !== "user_id"), {
-  message: "Provide at least one field to update",
-});
-
-export const UserDelete = z.object({
-  user_id: z.number().int().positive().optional(),
+export const UserIdParams = z.object({
+  user_id: z.coerce.number().int().positive(),
 });
 
 // outgoing data (never includes the password)
@@ -45,8 +41,7 @@ export const UserPublic = z.object({
 // types generated from the schemas
 export type UserRegisterType = z.infer<typeof UserRegister>;
 export type UserLoginType = z.infer<typeof UserLogin>;
-export type UserUpdateType = Omit<z.infer<typeof UserUpdateById>, "user_id">;
-export type UserDeleteType = z.infer<typeof UserDelete>;
+export type UserUpdateType = z.infer<typeof UserUpdate>;
 export type UserPublicType = z.infer<typeof UserPublic>;
 
 // database row shape

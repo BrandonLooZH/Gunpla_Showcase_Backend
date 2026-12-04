@@ -9,8 +9,8 @@ import {
 import {
   UserRegister,
   UserLogin,
-  UserUpdateById,
-  UserDelete,
+  UserIdParams,
+  UserUpdate,
 } from "./credentials.models.js";
 
 function duplicateMessage(err: unknown): string | null {
@@ -55,25 +55,13 @@ const credentialsRoutes: FastifyPluginAsyncZod = async (app) => {
     return reply.send({ user, token });
   });
 
-  // PATCH /credentials/update
+  // PATCH /credentials/me (update your own account)
   app.patch(
-    "/update",
-    { onRequest: [authenticate], schema: { body: UserUpdateById } },
+    "/me",
+    { onRequest: [authenticate], schema: { body: UserUpdate } },
     async (req, reply) => {
-      const { user_id: requestedId, ...changes } = req.body;
-      const { user_id: myId, role } = req.user;
-
-      // no id sent means "me"
-      const targetId = requestedId ?? myId;
-
-      if (targetId !== myId && role !== "admin") {
-        return reply
-          .code(403)
-          .send({ error: "You can only update your own account" });
-      }
-
       try {
-        const user = await updateUser(app.pg.pool, targetId, changes);
+        const user = await updateUser(app.pg.pool, req.user.user_id, req.body);
         if (!user) return reply.code(404).send({ error: "User not found" });
         return reply.send(user);
       } catch (err) {
@@ -84,15 +72,42 @@ const credentialsRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 
-  // DELETE /credentials
-  app.delete(
-    "/",
-    { onRequest: [authenticate], schema: { body: UserDelete } },
+  // PATCH /credentials/:user_id (own account, or any account if admin)
+  app.patch(
+    "/:user_id",
+    {
+      onRequest: [authenticate],
+      schema: { params: UserIdParams, body: UserUpdate },
+    },
     async (req, reply) => {
-      const { user_id: requestedId } = req.body;
+      const { user_id: targetId } = req.params;
       const { user_id: myId, role } = req.user;
 
-      const targetId = requestedId ?? myId;
+      if (targetId !== myId && role !== "admin") {
+        return reply
+          .code(403)
+          .send({ error: "You can only update your own account" });
+      }
+
+      try {
+        const user = await updateUser(app.pg.pool, targetId, req.body);
+        if (!user) return reply.code(404).send({ error: "User not found" });
+        return reply.send(user);
+      } catch (err) {
+        const message = duplicateMessage(err);
+        if (message) return reply.code(409).send({ error: message });
+        throw err;
+      }
+    },
+  );
+
+  // DELETE /credentials/:user_id
+  app.delete(
+    "/:user_id",
+    { onRequest: [authenticate], schema: { params: UserIdParams } },
+    async (req, reply) => {
+      const { user_id: targetId } = req.params;
+      const { user_id: myId, role } = req.user;
 
       if (targetId !== myId && role !== "admin") {
         return reply
@@ -103,9 +118,16 @@ const credentialsRoutes: FastifyPluginAsyncZod = async (app) => {
       const deleted = await deleteUser(app.pg.pool, targetId);
       if (!deleted) return reply.code(404).send({ error: "User not found" });
 
-      return reply.code(204).send(); // 204 = success, no content
+      return reply.code(204).send();
     },
   );
+
+  // DELETE /credentials/me
+  app.delete("/me", { onRequest: [authenticate] }, async (req, reply) => {
+    const deleted = await deleteUser(app.pg.pool, req.user.user_id);
+    if (!deleted) return reply.code(404).send({ error: "User not found" });
+    return reply.code(204).send();
+  });
 };
 
 export default credentialsRoutes;
