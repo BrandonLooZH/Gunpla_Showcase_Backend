@@ -1,0 +1,47 @@
+import Fastify from 'fastify';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+  hasZodFastifySchemaValidationErrors
+} from 'fastify-type-provider-zod';
+import credentialsRoutes from './credentials/credentials.routes.js';
+import postgres from '@fastify/postgres';
+import fastifyJwt from '@fastify/jwt';
+
+const app = Fastify({ logger: true }).withTypeProvider<ZodTypeProvider>();
+
+await app.register(postgres, {
+  connectionString: process.env.DATABASE_URL,
+});
+await app.register(fastifyJwt, { secret: process.env.JWT_SECRET! });
+
+// these must come BEFORE app.register(...)
+app.setValidatorCompiler(validatorCompiler);
+app.setSerializerCompiler(serializerCompiler);
+
+app.setErrorHandler((err, req, reply) => {
+  if (hasZodFastifySchemaValidationErrors(err)) {
+    return reply.code(400).send({
+      error: 'Validation failed',
+      issues: err.validation.map((v) => ({
+        field: v.instancePath.replace('/', ''),
+        message: v.message,
+      })),
+    });
+  }
+  throw err; // anything else uses Fastify's default handling
+});
+
+app.get('/health', async () => {
+  const { rows } = await app.pg.query('SELECT 1 AS ok');
+  return { status: 'ok', db: rows[0].ok === 1 };
+});
+await app.register(credentialsRoutes, { prefix: '/credentials' });
+
+try {
+  await app.listen({ port: Number(process.env.PORT) || 3000, host: '0.0.0.0' });
+} catch (err) {
+  app.log.error(err);
+  process.exit(1);
+}
