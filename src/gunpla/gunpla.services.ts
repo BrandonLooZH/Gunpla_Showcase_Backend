@@ -10,7 +10,7 @@ import {
 } from "../shared/cloudinary.js";
 
 const COLUMNS =
-  "gunpla_id, gunpla_series_id, gunpla_name, owner_id, gunpla_grade, gunpla_images";
+  "gunpla_id, gunpla_series_id, gunpla_name, owner_id, gunpla_grade, gunpla_images, is_favorite";
 
 // gunpla/<name>, created by Cloudinary on first upload
 function gunplaFolder(name: string): string {
@@ -29,8 +29,8 @@ export async function createGunpla(
   try {
     // 2. then the database
     const { rows } = await db.query(
-      `INSERT INTO "gunpla" (gunpla_series_id, gunpla_name, owner_id, gunpla_grade, gunpla_images)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO "gunpla" (gunpla_series_id, gunpla_name, owner_id, gunpla_grade, gunpla_images, is_favorite)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING ${COLUMNS}`,
       [
         data.gunpla_series_id,
@@ -38,6 +38,7 @@ export async function createGunpla(
         owner_id,
         data.gunpla_grade,
         urls,
+        data.is_favorite,
       ],
     );
     return rows[0];
@@ -98,6 +99,11 @@ export async function updateGunpla(
     fields.push(
       `gunpla_images = array_cat(gunpla_images, $${values.length}::text[])`,
     );
+  }
+
+  if (data.is_favorite !== undefined) {
+    values.push(data.is_favorite);
+    fields.push(`is_favorite = $${values.length}`);
   }
 
   if (fields.length === 0) return existing; // nothing to change
