@@ -13,6 +13,7 @@ import gunplaRoutes from "./gunpla/gunpla.routes.js";
 import postgres from "@fastify/postgres";
 import fastifyJwt from "@fastify/jwt";
 import multipart from "@fastify/multipart";
+import cors from "@fastify/cors";
 
 const app = Fastify({ logger: true }).withTypeProvider<ZodTypeProvider>();
 
@@ -22,6 +23,11 @@ await app.register(postgres, {
 await app.register(fastifyJwt, { secret: process.env.JWT_SECRET! });
 await app.register(multipart, {
   limits: { fileSize: 5 * 1024 * 1024, files: 5 },
+});
+
+await app.register(cors, {
+  origin: "http://localhost:4200",
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 });
 
 // these must come BEFORE app.register(...)

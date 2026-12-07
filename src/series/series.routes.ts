@@ -32,9 +32,11 @@ const seriesRoutes: FastifyPluginAsyncZod = async (app) => {
 
     const parsed = SeriesRegister.safeParse(fields);
     if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: "Invalid input", issues: parsed.error.issues });
+      return reply.code(400).send({
+        success: false,
+        message: "Invalid input",
+        issues: parsed.error.issues,
+      });
     }
 
     try {
@@ -43,10 +45,14 @@ const seriesRoutes: FastifyPluginAsyncZod = async (app) => {
         parsed.data,
         toStreams(files),
       );
-      return reply.code(201).send(series);
+      return reply.code(201).send({
+        success: true,
+        message: "Series registered successfully",
+        data: series,
+      });
     } catch (err) {
       const message = duplicateMessage(err);
-      if (message) return reply.code(409).send({ error: message });
+      if (message) return reply.code(409).send({ success: false, message });
       throw err;
     }
   });
@@ -54,7 +60,11 @@ const seriesRoutes: FastifyPluginAsyncZod = async (app) => {
   // GET /series/all
   app.get("/all", async (req, reply) => {
     const series = await getAllSeries(app.pg.pool);
-    return reply.send(series);
+    return reply.send({
+      success: true,
+      message: "Series retrieved successfully",
+      data: series,
+    });
   });
 
   // GET /series/:series_id
@@ -63,8 +73,15 @@ const seriesRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: SeriesIdParams } },
     async (req, reply) => {
       const series = await getSeriesById(app.pg.pool, req.params.series_id);
-      if (!series) return reply.code(404).send({ error: "Series not found" });
-      return reply.send(series);
+      if (!series)
+        return reply
+          .code(404)
+          .send({ success: false, message: "Series not found" });
+      return reply.send({
+        success: true,
+        message: "Series retrieved successfully",
+        data: series,
+      });
     },
   );
 
@@ -78,12 +95,16 @@ const seriesRoutes: FastifyPluginAsyncZod = async (app) => {
 
       const parsed = SeriesUpdate.safeParse(fields);
       if (!parsed.success) {
-        return reply
-          .code(400)
-          .send({ error: "Invalid input", issues: parsed.error.issues });
+        return reply.code(400).send({
+          success: false,
+          message: "Invalid input",
+          issues: parsed.error.issues,
+        });
       }
       if (Object.keys(parsed.data).length === 0 && files.length === 0) {
-        return reply.code(400).send({ error: "Nothing to update" });
+        return reply
+          .code(400)
+          .send({ success: false, message: "Nothing to update" });
       }
 
       try {
@@ -93,11 +114,18 @@ const seriesRoutes: FastifyPluginAsyncZod = async (app) => {
           parsed.data,
           toStreams(files),
         );
-        if (!series) return reply.code(404).send({ error: "Series not found" });
-        return reply.send(series);
+        if (!series)
+          return reply
+            .code(404)
+            .send({ success: false, message: "Series not found" });
+        return reply.send({
+          success: true,
+          message: "Series updated successfully",
+          data: series,
+        });
       } catch (err) {
         const message = duplicateMessage(err);
-        if (message) return reply.code(409).send({ error: message });
+        if (message) return reply.code(409).send({ success: false, message });
         throw err;
       }
     },
@@ -117,9 +145,16 @@ const seriesRoutes: FastifyPluginAsyncZod = async (app) => {
         req.query.url,
       );
       if (!series) {
-        return reply.code(404).send({ error: "Image not found on this series" });
+        return reply.code(404).send({
+          success: false,
+          message: "Image not found on this series",
+        });
       }
-      return reply.send(series);
+      return reply.send({
+        success: true,
+        message: "Image removed successfully",
+        data: series,
+      });
     },
   );
 
@@ -131,12 +166,19 @@ const seriesRoutes: FastifyPluginAsyncZod = async (app) => {
       try {
         const deleted = await deleteSeries(app.pg.pool, req.params.series_id);
         if (!deleted)
-          return reply.code(404).send({ error: "Series not found" });
-        return reply.code(204).send();
+          return reply
+            .code(404)
+            .send({ success: false, message: "Series not found" });
+        return reply.send({
+          success: true,
+          message: "Series deleted successfully",
+          data: null,
+        });
       } catch (err) {
         if ((err as { code?: string }).code === "23503") {
           return reply.code(409).send({
-            error: "Series is still used by gunpla, so it can't be deleted",
+            success: false,
+            message: "Series is still used by gunpla, so it can't be deleted",
           });
         }
         throw err;

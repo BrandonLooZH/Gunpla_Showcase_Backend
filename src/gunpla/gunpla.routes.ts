@@ -2,11 +2,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { authenticate } from "../shared/auth.js";
 import { readMultipart, toStreams } from "../shared/multipart.js";
-import {
-  GunplaCreate,
-  GunplaUpdate,
-  GunplaIdParams,
-} from "./gunpla.models.js";
+import { GunplaCreate, GunplaUpdate, GunplaIdParams } from "./gunpla.models.js";
 import {
   createGunpla,
   getAllGunpla,
@@ -42,9 +38,11 @@ const gunplaRoutes: FastifyPluginAsyncZod = async (app) => {
 
     const parsed = GunplaCreate.safeParse(fields);
     if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: "Invalid input", issues: parsed.error.issues });
+      return reply.code(400).send({
+        success: false,
+        message: "Invalid input",
+        issues: parsed.error.issues,
+      });
     }
 
     try {
@@ -54,17 +52,29 @@ const gunplaRoutes: FastifyPluginAsyncZod = async (app) => {
         parsed.data,
         toStreams(files),
       );
-      return reply.code(201).send(gunpla);
+      return reply.code(201).send({
+        success: true,
+        message: "Gunpla registered successfully",
+        data: gunpla,
+      });
     } catch (err) {
       const known = dbError(err);
-      if (known) return reply.code(known.status).send({ error: known.error });
+      if (known)
+        return reply
+          .code(known.status)
+          .send({ success: false, message: known.error });
       throw err;
     }
   });
 
   // GET /gunpla/all
   app.get("/all", async (req, reply) => {
-    return reply.send(await getAllGunpla(app.pg.pool));
+    const gunplas = await getAllGunpla(app.pg.pool);
+    return reply.send({
+      success: true,
+      message: "Gunpla retrieved successfully",
+      data: gunplas,
+    });
   });
 
   // GET /gunpla/:gunpla_id
@@ -73,8 +83,15 @@ const gunplaRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: GunplaIdParams } },
     async (req, reply) => {
       const gunpla = await getGunplaById(app.pg.pool, req.params.gunpla_id);
-      if (!gunpla) return reply.code(404).send({ error: "Gunpla not found" });
-      return reply.send(gunpla);
+      if (!gunpla)
+        return reply
+          .code(404)
+          .send({ success: false, message: "Gunpla not found" });
+      return reply.send({
+        success: true,
+        message: "Gunpla retrieved successfully",
+        data: gunpla,
+      });
     },
   );
 
@@ -91,22 +108,30 @@ const gunplaRoutes: FastifyPluginAsyncZod = async (app) => {
       const { fields, files } = await readMultipart(req.parts());
 
       const existing = await getGunplaById(app.pg.pool, gunpla_id);
-      if (!existing) return reply.code(404).send({ error: "Gunpla not found" });
+      if (!existing)
+        return reply
+          .code(404)
+          .send({ success: false, message: "Gunpla not found" });
 
       if (existing.owner_id !== myId && role !== "admin") {
-        return reply
-          .code(403)
-          .send({ error: "You can only update your own gunpla" });
+        return reply.code(403).send({
+          success: false,
+          message: "You can only update your own gunpla",
+        });
       }
 
       const parsed = GunplaUpdate.safeParse(fields);
       if (!parsed.success) {
-        return reply
-          .code(400)
-          .send({ error: "Invalid input", issues: parsed.error.issues });
+        return reply.code(400).send({
+          success: false,
+          message: "Invalid input",
+          issues: parsed.error.issues,
+        });
       }
       if (Object.keys(parsed.data).length === 0 && files.length === 0) {
-        return reply.code(400).send({ error: "Nothing to update" });
+        return reply
+          .code(400)
+          .send({ success: false, message: "Nothing to update" });
       }
 
       try {
@@ -116,10 +141,18 @@ const gunplaRoutes: FastifyPluginAsyncZod = async (app) => {
           parsed.data,
           toStreams(files),
         );
-        return reply.send(gunpla);
+
+        return reply.send({
+          success: true,
+          message: "Gunpla updated successfully",
+          data: gunpla,
+        });
       } catch (err) {
         const known = dbError(err);
-        if (known) return reply.code(known.status).send({ error: known.error });
+        if (known)
+          return reply
+            .code(known.status)
+            .send({ success: false, message: known.error });
         throw err;
       }
     },
@@ -137,12 +170,16 @@ const gunplaRoutes: FastifyPluginAsyncZod = async (app) => {
       const { user_id: myId, role } = req.user;
 
       const existing = await getGunplaById(app.pg.pool, gunpla_id);
-      if (!existing) return reply.code(404).send({ error: "Gunpla not found" });
+      if (!existing)
+        return reply
+          .code(404)
+          .send({ success: false, message: "Gunpla not found" });
 
       if (existing.owner_id !== myId && role !== "admin") {
-        return reply
-          .code(403)
-          .send({ error: "You can only edit your own gunpla" });
+        return reply.code(403).send({
+          success: false,
+          message: "You can only edit your own gunpla",
+        });
       }
 
       const gunpla = await removeGunplaImage(
@@ -151,9 +188,16 @@ const gunplaRoutes: FastifyPluginAsyncZod = async (app) => {
         req.query.url,
       );
       if (!gunpla) {
-        return reply.code(404).send({ error: "Image not found on this gunpla" });
+        return reply.code(404).send({
+          success: false,
+          message: "Image not found on this gunpla",
+        });
       }
-      return reply.send(gunpla);
+      return reply.send({
+        success: true,
+        message: "Image removed successfully",
+        data: gunpla,
+      });
     },
   );
 
@@ -166,16 +210,24 @@ const gunplaRoutes: FastifyPluginAsyncZod = async (app) => {
       const { user_id: myId, role } = req.user;
 
       const existing = await getGunplaById(app.pg.pool, gunpla_id);
-      if (!existing) return reply.code(404).send({ error: "Gunpla not found" });
+      if (!existing)
+        return reply
+          .code(404)
+          .send({ success: false, message: "Gunpla not found" });
 
       if (existing.owner_id !== myId && role !== "admin") {
-        return reply
-          .code(403)
-          .send({ error: "You can only delete your own gunpla" });
+        return reply.code(403).send({
+          success: false,
+          message: "You can only delete your own gunpla",
+        });
       }
 
       await deleteGunpla(app.pg.pool, gunpla_id);
-      return reply.code(204).send();
+      return reply.send({
+        success: true,
+        message: "Gunpla deleted successfully",
+        data: null,
+      });
     },
   );
 };

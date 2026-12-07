@@ -40,8 +40,9 @@ After Setting Up And To Run Backend
 2. cd backend
 3. npm init -y
 4. npm install fastify @fastify/postgres pg
-5. In package.json set "type": "module" and add the scripts:
+5. npm i @fastify/cors
+6. In package.json set "type": "module" and add the scripts:
    "dev": "node --watch --env-file=.env src/app.js"
    "start": "node --env-file=.env src/app.js"
-6. Create .gitignore (node_modules/, .env) and .env.example
-7. Create src/app.js
+7. Create .gitignore (node_modules/, .env) and .env.example
+8. Create src/app.js

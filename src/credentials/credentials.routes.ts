@@ -29,11 +29,15 @@ const credentialsRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req, reply) => {
       try {
         const user = await registerUser(app.pg.pool, req.body);
-        return reply.code(201).send(user);
+        return reply.code(201).send({
+          success: true,
+          message: "User registered successfully",
+          data: user,
+        });
       } catch (err) {
         const message = duplicateMessage(err);
         if (message) {
-          return reply.code(409).send({ error: message });
+          return reply.code(409).send({ success: false, message });
         }
         throw err;
       }
@@ -45,14 +49,20 @@ const credentialsRoutes: FastifyPluginAsyncZod = async (app) => {
     const user = await loginUser(app.pg.pool, req.body);
 
     if (!user) {
-      return reply.code(401).send({ error: "Invalid email or password" });
+      return reply
+        .code(401)
+        .send({ success: false, message: "Invalid email or password" });
     }
 
     const token = app.jwt.sign(
       { user_id: user.user_id, role: user.role },
       { expiresIn: "1h" },
     );
-    return reply.send({ user, token });
+    return reply.send({
+      success: true,
+      message: "Login successful",
+      data: { user, token },
+    });
   });
 
   // PATCH /credentials/me (update your own account)
@@ -62,11 +72,18 @@ const credentialsRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req, reply) => {
       try {
         const user = await updateUser(app.pg.pool, req.user.user_id, req.body);
-        if (!user) return reply.code(404).send({ error: "User not found" });
-        return reply.send(user);
+        if (!user)
+          return reply
+            .code(404)
+            .send({ success: false, message: "User not found" });
+        return reply.send({
+          success: true,
+          message: "User updated successfully",
+          data: user,
+        });
       } catch (err) {
         const message = duplicateMessage(err);
-        if (message) return reply.code(409).send({ error: message });
+        if (message) return reply.code(409).send({ success: false, message });
         throw err;
       }
     },
@@ -84,18 +101,26 @@ const credentialsRoutes: FastifyPluginAsyncZod = async (app) => {
       const { user_id: myId, role } = req.user;
 
       if (targetId !== myId && role !== "admin") {
-        return reply
-          .code(403)
-          .send({ error: "You can only update your own account" });
+        return reply.code(403).send({
+          success: false,
+          message: "You can only update your own account",
+        });
       }
 
       try {
         const user = await updateUser(app.pg.pool, targetId, req.body);
-        if (!user) return reply.code(404).send({ error: "User not found" });
-        return reply.send(user);
+        if (!user)
+          return reply
+            .code(404)
+            .send({ success: false, message: "User not found" });
+        return reply.send({
+          success: true,
+          message: "User updated successfully",
+          data: user,
+        });
       } catch (err) {
         const message = duplicateMessage(err);
-        if (message) return reply.code(409).send({ error: message });
+        if (message) return reply.code(409).send({ success: false, message });
         throw err;
       }
     },
@@ -110,23 +135,38 @@ const credentialsRoutes: FastifyPluginAsyncZod = async (app) => {
       const { user_id: myId, role } = req.user;
 
       if (targetId !== myId && role !== "admin") {
-        return reply
-          .code(403)
-          .send({ error: "You can only delete your own account" });
+        return reply.code(403).send({
+          success: false,
+          message: "You can only delete your own account",
+        });
       }
 
       const deleted = await deleteUser(app.pg.pool, targetId);
-      if (!deleted) return reply.code(404).send({ error: "User not found" });
+      if (!deleted)
+        return reply
+          .code(404)
+          .send({ success: false, message: "User not found" });
 
-      return reply.code(204).send();
+      return reply.send({
+        success: true,
+        message: "User deleted successfully",
+        data: null,
+      });
     },
   );
 
   // DELETE /credentials/me
   app.delete("/me", { onRequest: [authenticate] }, async (req, reply) => {
     const deleted = await deleteUser(app.pg.pool, req.user.user_id);
-    if (!deleted) return reply.code(404).send({ error: "User not found" });
-    return reply.code(204).send();
+    if (!deleted)
+      return reply
+        .code(404)
+        .send({ success: false, message: "User not found" });
+    return reply.send({
+      success: true,
+      message: "User deleted successfully",
+      data: null,
+    });
   });
 };
 

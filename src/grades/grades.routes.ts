@@ -23,22 +23,30 @@ const gradesRoutes: FastifyPluginAsyncZod = async (app) => {
     const { fields, files } = await readMultipart(req.parts());
 
     if (files.length > 1) {
-      return reply.code(400).send({ error: "Only one image is allowed" });
+      return reply
+        .code(400)
+        .send({ success: false, message: "Only one image is allowed" });
     }
     const parsed = GradeRegister.safeParse(fields);
     if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: "Invalid input", issues: parsed.error.issues });
+      return reply.code(400).send({
+        success: false,
+        message: "Invalid input",
+        issues: parsed.error.issues,
+      });
     }
 
     try {
       const [file] = toStreams(files);
       const grade = await registerGrade(app.pg.pool, parsed.data, file);
-      return reply.code(201).send(grade);
+      return reply.code(201).send({
+        success: true,
+        message: "Grade registered successfully",
+        data: grade,
+      });
     } catch (err) {
       const message = duplicateMessage(err);
-      if (message) return reply.code(409).send({ error: message });
+      if (message) return reply.code(409).send({ success: false, message });
       throw err;
     }
   });
@@ -46,7 +54,11 @@ const gradesRoutes: FastifyPluginAsyncZod = async (app) => {
   // GET /grades/all
   app.get("/all", async (req, reply) => {
     const grades = await getAllGrades(app.pg.pool);
-    return reply.send(grades);
+    return reply.send({
+      success: true,
+      message: "Grades retrieved successfully",
+      data: grades,
+    });
   });
 
   // GET /grades/:grade_id
@@ -55,8 +67,15 @@ const gradesRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: GradeIdParams } },
     async (req, reply) => {
       const grade = await getGradeById(app.pg.pool, req.params.grade_id);
-      if (!grade) return reply.code(404).send({ error: "Grade not found" });
-      return reply.send(grade);
+      if (!grade)
+        return reply
+          .code(404)
+          .send({ success: false, message: "Grade not found" });
+      return reply.send({
+        success: true,
+        message: "Grade retrieved successfully",
+        data: grade,
+      });
     },
   );
 
@@ -69,16 +88,22 @@ const gradesRoutes: FastifyPluginAsyncZod = async (app) => {
       const { fields, files } = await readMultipart(req.parts());
 
       if (files.length > 1) {
-        return reply.code(400).send({ error: "Only one image is allowed" });
+        return reply
+          .code(400)
+          .send({ success: false, message: "Only one image is allowed" });
       }
       const parsed = GradeUpdate.safeParse(fields);
       if (!parsed.success) {
-        return reply
-          .code(400)
-          .send({ error: "Invalid input", issues: parsed.error.issues });
+        return reply.code(400).send({
+          success: false,
+          message: "Invalid input",
+          issues: parsed.error.issues,
+        });
       }
       if (Object.keys(parsed.data).length === 0 && files.length === 0) {
-        return reply.code(400).send({ error: "Nothing to update" });
+        return reply
+          .code(400)
+          .send({ success: false, message: "Nothing to update" });
       }
 
       try {
@@ -89,11 +114,18 @@ const gradesRoutes: FastifyPluginAsyncZod = async (app) => {
           parsed.data,
           file,
         );
-        if (!grade) return reply.code(404).send({ error: "Grade not found" });
-        return reply.send(grade);
+        if (!grade)
+          return reply
+            .code(404)
+            .send({ success: false, message: "Grade not found" });
+        return reply.send({
+          success: true,
+          message: "Grade updated successfully",
+          data: grade,
+        });
       } catch (err) {
         const message = duplicateMessage(err);
-        if (message) return reply.code(409).send({ error: message });
+        if (message) return reply.code(409).send({ success: false, message });
         throw err;
       }
     },
@@ -106,12 +138,20 @@ const gradesRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req, reply) => {
       try {
         const deleted = await deleteGrade(app.pg.pool, req.params.grade_id);
-        if (!deleted) return reply.code(404).send({ error: "Grade not found" });
-        return reply.code(204).send();
+        if (!deleted)
+          return reply
+            .code(404)
+            .send({ success: false, message: "Grade not found" });
+        return reply.send({
+          success: true,
+          message: "Grade deleted successfully",
+          data: null,
+        });
       } catch (err) {
         if ((err as { code?: string }).code === "23503") {
           return reply.code(409).send({
-            error: "Grade is still used by gunpla, so it can't be deleted",
+            success: false,
+            message: "Grade is still used by gunpla, so it can't be deleted",
           });
         }
         throw err;
