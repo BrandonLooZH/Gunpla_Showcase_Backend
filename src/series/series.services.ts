@@ -1,18 +1,25 @@
 import type { Readable } from "node:stream";
 import type { Pool } from "pg";
 import type { SeriesRegisterType, SeriesUpdateType } from "./series.models.js";
-import { uploadImage, deleteImages,uploadMany } from "../shared/cloudinary.js";
+import { deleteImages, uploadMany } from "../shared/cloudinary.js";
 
 const SERIES_FOLDER = "series";
 const SERIES_COLUMNS =
   "series_id, series_name, series_short_form, series_images";
+
+// "Mobile Suit Gundam: Iron-Blooded Orphans" -> "series/Mobile_Suit_Gundam_Iron-Blooded_Orphans"
+// Anything that isn't a letter, digit, underscore or hyphen becomes "_", so a "/" or "?"
+// in a series name can't create nested folders or break the path.
+const seriesFolder = (name: string) =>
+  `${SERIES_FOLDER}/${name.trim().replace(/[^\w-]+/g, "_")}`;
 
 export async function registerSeries(
   db: Pool,
   data: SeriesRegisterType,
   files: Readable[] = [],
 ) {
-  const urls = await uploadMany(files, SERIES_FOLDER); // 1. Cloudinary first
+  // 1. Cloudinary first, into this series' own folder
+  const urls = await uploadMany(files, seriesFolder(data.series_name));
 
   try {
     const { rows } = await db.query(
@@ -52,7 +59,9 @@ export async function updateSeriesById(
   const existing = await getSeriesById(db, series_id);
   if (!existing) return null;
 
-  const urls = await uploadMany(files, SERIES_FOLDER); // 1. Cloudinary first
+  // 1. Cloudinary first. Uses the EXISTING name, because that's the folder
+  //    this series' images already live in (a rename doesn't move them)
+  const urls = await uploadMany(files, seriesFolder(existing.series_name));
 
   const fields: string[] = [];
   const values: unknown[] = [];
