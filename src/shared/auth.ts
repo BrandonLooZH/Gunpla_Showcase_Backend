@@ -5,7 +5,7 @@ import "@fastify/jwt";
 // tell TypeScript what's inside the token
 declare module "@fastify/jwt" {
   interface FastifyJWT {
-    payload: { user_id: number; role: string };
+    payload: { user_id: number; role: string, name:string };
     user: { user_id: number; role: string };
   }
 }

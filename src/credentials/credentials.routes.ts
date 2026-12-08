@@ -55,7 +55,7 @@ const credentialsRoutes: FastifyPluginAsyncZod = async (app) => {
     }
 
     const token = app.jwt.sign(
-      { user_id: user.user_id, role: user.role },
+      { user_id: user.user_id, role: user.role, name: user.username },
       { expiresIn: "1h" },
     );
     return reply.send({
