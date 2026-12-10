@@ -8,6 +8,7 @@ import {
   getGradeById,
   updateGradeById,
   deleteGrade,
+  removeGradeImage
 } from "./grades.services.js";
 
 function duplicateMessage(err: unknown): string | null {
@@ -156,6 +157,40 @@ const gradesRoutes: FastifyPluginAsyncZod = async (app) => {
         }
         throw err;
       }
+    },
+  );
+
+  // DELETE /grades/:grade_id/image   (admin only; clears the grade's image)
+  app.delete(
+    "/:grade_id/image",
+    {
+      onRequest: [requireAdmin],
+      schema: { params: GradeIdParams }, // use whatever your other grade routes use
+    },
+    async (req, reply) => {
+      // use the same admin guard as your other admin-only grade routes
+      if (req.user.role !== "admin") {
+        return reply.code(403).send({ success: false, message: "Admin only" });
+      }
+
+      const existing = await getGradeById(app.pg.pool, req.params.grade_id);
+      if (!existing)
+        return reply
+          .code(404)
+          .send({ success: false, message: "Grade not found" });
+
+      const grade = await removeGradeImage(app.pg.pool, req.params.grade_id);
+      if (!grade) {
+        return reply
+          .code(404)
+          .send({ success: false, message: "Grade has no image" });
+      }
+
+      return reply.send({
+        success: true,
+        message: "Image removed successfully",
+        data: grade,
+      });
     },
   );
 };

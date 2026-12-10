@@ -108,3 +108,24 @@ export async function deleteGrade(db: Pool, grade_id: number) {
   }
   return deleted;
 }
+
+// Clears the grade's image: DB first, then Cloudinary (same order as the other deletes)
+export async function removeGradeImage(db: Pool, grade_id: number) {
+  // one statement: lock the row, remember the old URL, set the column to NULL
+  const { rows } = await db.query(
+    `UPDATE "grades" g
+     SET grade_image = NULL
+     FROM (
+       SELECT grade_id, grade_image FROM "grades"
+       WHERE grade_id = $1 FOR UPDATE
+     ) old
+     WHERE g.grade_id = old.grade_id AND old.grade_image IS NOT NULL
+     RETURNING g.grade_id, g.grade_name, g.grade_image, old.grade_image AS old_image`,
+    [grade_id],
+  );
+  if (!rows[0]) return null; // grade not found OR it has no image
+
+  const { old_image, ...grade } = rows[0];
+  await deleteImages([old_image]).catch(console.error);
+  return grade;
+}
