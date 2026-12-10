@@ -11,7 +11,12 @@ cloudinary.config({
 export function uploadImage(file: Readable, folder: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { asset_folder: folder, resource_type: "image" },
+      {
+        asset_folder: folder,
+        resource_type: "image",
+        format: "webp",
+        transformation: [{ quality: "auto" }],
+      },
       (err, res) => (err || !res ? reject(err) : resolve(res.secure_url)),
     );
     file.pipe(stream);
@@ -64,7 +69,10 @@ export async function uploadMany(
 
 // Moves images into another folder.
 // Dynamic folder mode: the image URLs do not change, so nothing in the DB needs rewriting.
-export async function moveImages(urls: string[], folder: string): Promise<void> {
+export async function moveImages(
+  urls: string[],
+  folder: string,
+): Promise<void> {
   const ids = urls.map(getPublicId).filter((id): id is string => id !== null);
   await Promise.all(
     ids.map((id) => cloudinary.api.update(id, { asset_folder: folder })),
